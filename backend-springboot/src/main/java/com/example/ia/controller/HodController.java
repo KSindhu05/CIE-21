@@ -740,6 +740,27 @@ public class HodController {
                                  department.equals(faculty.getDepartment());
 
             if (isHomeDept) {
+                // Check if faculty has APPROVED assignments in other departments
+                List<FacultyAssignmentRequest> otherApprovedAssignments = assignmentRequestRepository.findByFacultyId(id).stream()
+                    .filter(req -> req.getStatus().equals("APPROVED") && !req.getTargetDepartment().equalsIgnoreCase(department))
+                    .collect(Collectors.toList());
+
+                if (!otherApprovedAssignments.isEmpty()) {
+                    String activeDepts = otherApprovedAssignments.stream()
+                        .map(FacultyAssignmentRequest::getTargetDepartment)
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+                    
+                    return ResponseEntity.status(400).body(Map.of(
+                        "message", "Deletion blocked: This faculty has active assignments in " + activeDepts + ". Please transfer ownership to one of these departments instead.",
+                        "requiresTransfer", true,
+                        "activeDepartments", otherApprovedAssignments.stream()
+                            .map(FacultyAssignmentRequest::getTargetDepartment)
+                            .distinct()
+                            .collect(Collectors.toList())
+                    ));
+                }
+
                 // 1. Clean up instructorName on subjects in ALL departments
                 List<com.example.ia.entity.Subject> allSubs = subjectRepository.findAll();
                 if (faculty.getFullName() != null) {

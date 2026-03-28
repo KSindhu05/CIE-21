@@ -7,7 +7,7 @@ import { useDialog } from '../components/GlobalDialogProvider';
 import {
     LayoutDashboard, Users, User, FileText, CheckCircle, TrendingUp, BarChart2,
     AlertTriangle, Briefcase, Bell, Activity, Clock, Award, ClipboardList, Phone,
-    Edit, Save, LogOut, ShieldAlert, X, BookOpen, Layers, Megaphone, Calendar, MapPin, PenTool, Download, Mail, Trash2, Key, UserPlus, Upload, GitPullRequest, Eye, Send, Unlock, LockOpen, ShieldCheck
+    Edit, Save, LogOut, ShieldAlert, X, BookOpen, Layers, Megaphone, Calendar, MapPin, PenTool, Download, Mail, Trash2, Key, UserPlus, Upload, GitPullRequest, Eye, Send, Unlock, LockOpen, ShieldCheck, Search
 } from 'lucide-react';
 import {
     departments as mockDepartments, subjectsByDept, getStudentsByDept, englishMarks, mathsMarks,
@@ -539,6 +539,7 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
     const [showAddFacultyModal, setShowAddFacultyModal] = useState(false);
     const [showEditSelection, setShowEditSelection] = useState(false);
     const [editingFaculty, setEditingFaculty] = useState(null);
+    const [facultySearchQuery, setFacultySearchQuery] = useState('');
     const [facultyForm, setFacultyForm] = useState({
         fullName: '',
         username: '',
@@ -606,6 +607,7 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
     const [removingFaculty, setRemovingFaculty] = useState(null);
     const [removalAction, setRemovalAction] = useState('delete'); // 'delete' or 'transfer'
     const [removalTargetDept, setRemovalTargetDept] = useState('');
+    const [activeDepartmentsForTransfer, setActiveDepartmentsForTransfer] = useState([]);
 
     // Download Modal State
     const [showDownloadModal, setShowDownloadModal] = useState(false);
@@ -889,6 +891,7 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
         setRemovingFaculty(fac);
         setRemovalAction('delete'); // Default to delete
         setRemovalTargetDept('');
+        setActiveDepartmentsForTransfer([]);
     };
 
     const executeRemoval = async () => {
@@ -918,12 +921,17 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
             } else {
                 const err = await response.json().catch(() => ({ message: 'Error removing faculty' }));
 
-                if (response.status === 400 && err.message?.includes("transfer")) {
+                if (response.status === 400 && err.requiresTransfer) {
+                    setActiveDepartmentsForTransfer(err.activeDepartments || []);
+                    if (err.activeDepartments && err.activeDepartments.length > 0) {
+                        setRemovalTargetDept(err.activeDepartments[0]);
+                    }
+                    
                     await showConfirm({
-                        title: 'Transfer Required',
+                        title: 'Ownership Transfer Required',
                         message: `${err.message}`,
                         variant: 'info',
-                        confirmText: 'Keep Faculty Record',
+                        confirmText: 'Continue to Transfer',
                         cancelText: null
                     });
                     setRemovalAction('transfer'); // Switch to transfer mode automatically
@@ -4007,16 +4015,46 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
                 <div className={styles.facultyContainer}>
                     <div className={styles.card}>
                         <div className={styles.cardHeader}>
-                            <h3>Department Faculty ({facultyList.length})</h3>
-                            <div style={{ display: 'flex', gap: '1rem', position: 'relative' }}>
-                                <button className={styles.primaryBtn} onClick={() => { setEditingFaculty(null); setFacultyForm({ fullName: '', username: '', email: '', password: 'password', designation: 'Sr. Lecturer', subjects: '', phoneNumber: '' }); setShowAddFacultyModal(true); }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Users size={16} /> Add New Faculty</button>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                <h3>Department Faculty ({facultyList.length})</h3>
+                                <p style={{ fontSize: '0.85rem', color: '#64748b' }}>Manage and assign subjects to your department members</p>
+                            </div>
+                            <div style={{ display: 'flex', gap: '1rem', position: 'relative', alignItems: 'center' }}>
+                                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                    <Search size={18} style={{ position: 'absolute', left: '12px', color: '#94a3b8', pointerEvents: 'none' }} />
+                                    <input
+                                        type="text"
+                                        placeholder="Search by name, role or ID..."
+                                        value={facultySearchQuery}
+                                        onChange={(e) => setFacultySearchQuery(e.target.value)}
+                                        style={{
+                                            padding: '0.6rem 1rem 0.6rem 2.5rem',
+                                            borderRadius: '8px',
+                                            border: '1px solid #e2e8f0',
+                                            fontSize: '0.9rem',
+                                            width: '300px',
+                                            background: '#f8fafc',
+                                            outline: 'none',
+                                            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                                            boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                                            color: '#1e293b'
+                                        }}
+                                        onFocus={(e) => { e.target.style.background = '#ffffff'; e.target.style.borderColor = '#3b82f6'; e.target.style.boxShadow = '0 0 0 3px rgba(59, 130, 246, 0.1)'; }}
+                                        onBlur={(e) => { e.target.style.background = '#f8fafc'; e.target.style.borderColor = '#e2e8f0'; e.target.style.boxShadow = '0 1px 2px 0 rgba(0, 0, 0, 0.05)'; }}
+                                    />
+                                </div>
+                                <button className={styles.primaryBtn} onClick={() => { setEditingFaculty(null); setFacultyForm({ fullName: '', username: '', email: '', password: 'password', designation: 'Sr. Lecturer', subjects: '', phoneNumber: '' }); setShowAddFacultyModal(true); }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}><Users size={16} /> Add New Faculty</button>
                                 <div style={{ position: 'relative' }}>
-                                    <button className={styles.secondaryBtn} onClick={() => setShowEditSelection(!showEditSelection)} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8fafc', border: '1px solid #e2e8f0' }}><Edit size={16} /> Edit Faculty</button>
+                                    <button className={styles.secondaryBtn} onClick={() => setShowEditSelection(!showEditSelection)} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8fafc', border: '1px solid #e2e8f0', height: '100%' }}><Edit size={16} /> Edit Faculty</button>
                                     {showEditSelection && (
                                         <div style={{ position: 'absolute', top: '110%', right: 0, width: '250px', background: 'white', borderRadius: '8px', boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05)', border: '1px solid #e2e8f0', zIndex: 100, padding: '0.5rem' }}>
                                             <p style={{ padding: '0.5rem', fontSize: '0.85rem', color: '#64748b', borderBottom: '1px solid #f1f5f9', marginBottom: '0.5rem' }}>Select Faculty to Edit:</p>
                                             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                                                {facultyList.map(fac => (
+                                                {facultyList.filter(f => 
+                                                    (f.fullName?.toLowerCase().includes(facultySearchQuery.toLowerCase())) || 
+                                                    (f.username?.toLowerCase().includes(facultySearchQuery.toLowerCase())) ||
+                                                    (f.designation?.toLowerCase().includes(facultySearchQuery.toLowerCase()))
+                                                ).map(fac => (
                                                     <button key={fac.id} onClick={() => { handleEditFaculty(fac); setShowEditSelection(false); }} style={{ width: '100%', textAlign: 'left', padding: '0.75rem', borderRadius: '6px', border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '2px', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = '#f1f5f9'} onMouseLeave={e => e.currentTarget.style.background = 'none'}><span style={{ fontWeight: 600, fontSize: '0.9rem', color: '#1e293b' }}>{fac.fullName || fac.username}</span><small style={{ color: '#64748b' }}>{fac.designation || 'Faculty'}</small></button>
                                                 ))}
                                             </div>
@@ -4050,41 +4088,64 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
                                         </div>
                                     </div>
                                 ))
-                            ) : facultyList.length > 0 ? (
-                                facultyList.map(fac => (
-                                    <div key={fac.id} className={styles.facultyItem} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem', background: 'white', display: 'flex', flexDirection: 'column' }}>
-                                        <div className={styles.facProfile} style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
-                                            <div className={styles.avatarSm} style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '1.2rem' }}>{fac.fullName ? fac.fullName.charAt(0) : fac.username.charAt(0)}</div>
-                                            <div style={{ flex: 1 }}>
-                                                <p className={styles.facName} style={{ fontWeight: 600, fontSize: '1.1rem', color: '#1e293b', margin: 0 }}>{fac.fullName || fac.username}</p>
-                                                <small className={styles.facStatus} style={{ color: '#64748b' }}>{fac.designation || 'Faculty Member'}</small>
-                                                {(fac.semester || fac.section) && (<small style={{ color: '#2563eb', fontWeight: 500, fontSize: '0.8rem', marginTop: '2px', display: 'block' }}>Class Teacher: {fac.semester ? `${fac.semester} Sem` : ''} {fac.section ? `- Sec ${fac.section}` : ''}</small>)}
-                                            </div>
-                                        </div>
-                                        <div style={{ marginBottom: '1rem', flex: 1 }}>
-                                            <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase' }}>Subjects ({parseSubjects(fac.subjects).length})</span>
-                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
-                                                {parseSubjects(fac.subjects).length > 0 ? parseSubjects(fac.subjects).map((sub, i) => (
-                                                    <span key={i} style={{ fontSize: '0.8rem', background: '#f1f5f9', padding: '4px 8px', borderRadius: '4px', color: '#475569' }}>{sub}</span>
-                                                )) : (
-                                                    <span style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>No active subjects assigned</span>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div className={styles.facActions} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                                            <button className={styles.viewBtn} style={{ gridColumn: 'span 2' }} onClick={() => handleViewDashboard(fac)}><LayoutDashboard size={16} /> View Dashboard</button>
-                                            <button className={styles.msgBtn} onClick={() => handleMessage(fac)}><Mail size={16} /> Message</button>
-                                            <button className={styles.secondaryBtn} onClick={() => handleEditFaculty(fac)} style={{ border: '1px solid #e2e8f0', background: 'white', color: '#475569' }}><Edit size={16} /> Edit</button>
-                                            <button className={styles.secondaryBtn} onClick={() => openResetPasswordModal(fac.username, fac.fullName || fac.username, 'FACULTY')} style={{ border: '1px solid #fde68a', background: '#fef3c7', color: '#d97706' }}><Key size={14} /> Reset</button>
-                                            <button className={styles.secondaryBtn} onClick={() => handleDeleteFaculty(fac)} style={{ border: '1px solid #fee2e2', background: '#fef2f2', color: '#dc2626' }}><Trash2 size={16} /> Remove</button>
-                                        </div>
-                                    </div>
-                                ))
                             ) : (
-                                <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '3rem', color: '#64748b' }}>
-                                    <Users size={48} style={{ marginBottom: '1rem', color: '#cbd5e1' }} />
-                                    <p>No faculty members found for this department.</p>
-                                </div>
+                                (() => {
+                                    const filtered = facultyList.filter(f => 
+                                        (f.fullName?.toLowerCase().includes(facultySearchQuery.toLowerCase())) || 
+                                        (f.username?.toLowerCase().includes(facultySearchQuery.toLowerCase())) ||
+                                        (f.designation?.toLowerCase().includes(facultySearchQuery.toLowerCase()))
+                                    );
+
+                                    if (filtered.length > 0) {
+                                        return filtered.map(fac => (
+                                            <div key={fac.id} className={styles.facultyItem} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem', background: 'white', display: 'flex', flexDirection: 'column' }}>
+                                                <div className={styles.facProfile} style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
+                                                    <div className={styles.avatarSm} style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '1.2rem' }}>{fac.fullName ? fac.fullName.charAt(0) : fac.username.charAt(0)}</div>
+                                                    <div style={{ flex: 1 }}>
+                                                        <p className={styles.facName} style={{ fontWeight: 600, fontSize: '1.1rem', color: '#1e293b', margin: 0 }}>{fac.fullName || fac.username}</p>
+                                                        <small className={styles.facStatus} style={{ color: '#64748b' }}>{fac.designation || 'Faculty Member'}</small>
+                                                        {(fac.semester || fac.section) && (<small style={{ color: '#2563eb', fontWeight: 500, fontSize: '0.8rem', marginTop: '2px', display: 'block' }}>Class Teacher: {fac.semester ? `${fac.semester} Sem` : ''} {fac.section ? `- Sec ${fac.section}` : ''}</small>)}
+                                                    </div>
+                                                </div>
+                                                <div style={{ marginBottom: '1rem', flex: 1 }}>
+                                                    <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase' }}>Subjects ({parseSubjects(fac.subjects).length})</span>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
+                                                        {parseSubjects(fac.subjects).length > 0 ? parseSubjects(fac.subjects).map((sub, i) => (
+                                                            <span key={i} style={{ fontSize: '0.8rem', background: '#f1f5f9', padding: '4px 8px', borderRadius: '4px', color: '#475569' }}>{sub}</span>
+                                                        )) : (
+                                                            <span style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>No active subjects assigned</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className={styles.facActions} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                                                    <button className={styles.viewBtn} style={{ gridColumn: 'span 2' }} onClick={() => handleViewDashboard(fac)}><LayoutDashboard size={16} /> View Dashboard</button>
+                                                    <button className={styles.msgBtn} onClick={() => handleMessage(fac)}><Mail size={16} /> Message</button>
+                                                    <button className={styles.secondaryBtn} onClick={() => handleEditFaculty(fac)} style={{ border: '1px solid #e2e8f0', background: 'white', color: '#475569' }}><Edit size={16} /> Edit</button>
+                                                    <button className={styles.secondaryBtn} onClick={() => openResetPasswordModal(fac.username, fac.fullName || fac.username, 'FACULTY')} style={{ border: '1px solid #fde68a', background: '#fef3c7', color: '#d97706' }}><Key size={14} /> Reset</button>
+                                                    <button className={styles.secondaryBtn} onClick={() => handleDeleteFaculty(fac)} style={{ border: '1px solid #fee2e2', background: '#fef2f2', color: '#dc2626' }}><Trash2 size={16} /> Remove</button>
+                                                </div>
+                                            </div>
+                                        ));
+                                    }
+
+                                    return (
+                                        <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '4rem 2rem', background: '#f8fafc', borderRadius: '16px', border: '2px dashed #e2e8f0' }}>
+                                            <div style={{ background: '#ffffff', width: '64px', height: '64px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
+                                                <Search size={32} style={{ color: '#94a3b8' }} />
+                                            </div>
+                                            <h4 style={{ color: '#1e293b', fontSize: '1.2rem', marginBottom: '0.5rem' }}>No matches found</h4>
+                                            <p style={{ color: '#64748b', maxWidth: '300px', margin: '0 auto 1.5rem' }}>
+                                                We couldn't find any faculty members matching "<strong>{facultySearchQuery}</strong>".
+                                            </p>
+                                            <button 
+                                                onClick={() => setFacultySearchQuery('')}
+                                                style={{ padding: '0.6rem 1.2rem', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', boxShadow: '0 4px 6px -1px rgba(59, 130, 246, 0.3)' }}
+                                            >
+                                                Clear Search
+                                            </button>
+                                        </div>
+                                    );
+                                })()
                             )}
                         </div>
                     </div>
@@ -4477,7 +4538,7 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
                                             onChange={(e) => setRemovalTargetDept(e.target.value)}
                                         >
                                             <option value="">-- Choose New Home Dept --</option>
-                                            {departments.filter(d => d !== selectedDept).map(dept => (
+                                            {(activeDepartmentsForTransfer.length > 0 ? activeDepartmentsForTransfer : departments.filter(d => d !== selectedDept)).map(dept => (
                                                 <option key={dept} value={dept}>{dept}</option>
                                             ))}
                                         </select>
@@ -4488,10 +4549,13 @@ const HODDashboard = ({ isSpectator = false, spectatorDept = null }) => {
                                 )}
 
                                 {removalAction === 'delete' && (
-                                    <div style={{ background: '#fff1f2', padding: '1rem', borderRadius: '8px', border: '1px solid #fecaca', marginBottom: '1.5rem', display: 'flex', gap: '0.75rem' }}>
-                                        <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0 }} />
-                                        <p style={{ fontSize: '0.82rem', color: '#991b1b', margin: 0, fontWeight: 500 }}>
-                                            Caution: If this faculty member has active assignments in other departments, the system will block the delete and suggest a transfer instead.
+                                    <div style={{ background: activeDepartmentsForTransfer.length > 0 ? '#fffbeb' : '#fff1f2', padding: '1rem', borderRadius: '8px', border: `1px solid ${activeDepartmentsForTransfer.length > 0 ? '#fde68a' : '#fecaca'}`, marginBottom: '1.5rem', display: 'flex', gap: '0.75rem' }}>
+                                        {activeDepartmentsForTransfer.length > 0 ? <ShieldAlert size={20} color="#d97706" style={{ flexShrink: 0 }} /> : <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0 }} />}
+                                        <p style={{ fontSize: '0.82rem', color: activeDepartmentsForTransfer.length > 0 ? '#92400e' : '#991b1b', margin: 0, fontWeight: 500 }}>
+                                            {activeDepartmentsForTransfer.length > 0 
+                                                ? `This faculty member has active assignments in ${activeDepartmentsForTransfer.join(', ')}. Hard delete is disabled until ownership is transferred.`
+                                                : "Caution: If this faculty member has active assignments in other departments, the system will block the delete and suggest a transfer instead."
+                                            }
                                         </p>
                                     </div>
                                 )}
