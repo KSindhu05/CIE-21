@@ -22,6 +22,7 @@ public class User {
     private String designation;
     private String department;
     private String fullNameKn;
+    private String phoneNumber;
 
 
     // Role: HOD, FACULTY, PRINCIPAL
@@ -141,5 +142,13 @@ public class User {
 
     public void setCieRole(String cieRole) {
         this.cieRole = cieRole;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
     }
 }
